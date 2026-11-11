@@ -4,7 +4,8 @@ export const RETRY_HEADER = "X-Beacon-Retry-After";
 
 export function secondsUntilReset(epochSeconds) {
   if (!Number.isSafeInteger(epochSeconds) || epochSeconds < 0) throw Error("Use a nonnegative whole epoch second.");
-  return 60 - (epochSeconds % 60);
+  const elapsedInWindow = epochSeconds % 60;
+  return 60 - elapsedInWindow;
 }
 
 export function describeLimits() {
