@@ -1,0 +1,1 @@
+Run `node scripts/prepare-doctest.mjs --url <actual-published-Rotate-an-API-key-URL>` before copying this fixture into the authorized repository. It writes the real JSON spec here with a public URL; the copied generated workflow then needs no added environment stanza. This README contains no executable Doc Detective step markup.

@@ -1,0 +1,6 @@
+node_modules/
+.beacon-fixture/
+.fixture-output/
+.topicary-doc-tests/
+doc-detective-runs/
+*.actual.png

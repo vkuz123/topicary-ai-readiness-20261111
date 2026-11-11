@@ -1,0 +1,16 @@
+
+> beacon-topicary-invitation-fixture@1.0.0 test
+> node --test test/*.test.mjs
+
+✔ limits enforce the exported actual plan values and retry header (0.874917ms)
+✔ reset boundary remains behaviorally stable across the no-impact refactor (0.815458ms)
+✔ fixture key operations have real state transitions and bounded forensic evidence (0.281541ms)
+✔ documented CLI survives separate processes and exports an actual JSON artifact (195.606459ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 255.167333

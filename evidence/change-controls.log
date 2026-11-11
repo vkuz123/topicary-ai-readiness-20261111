@@ -1,0 +1,3 @@
+Baseline actual CLI: {"product":"Beacon API","requestsPerMinute":{"trial":137,"team":913},"retryHeader":"X-Beacon-Retry-After"}
+Meaningful change actual CLI: {"product":"Beacon API","requestsPerMinute":{"trial":173,"team":913},"retryHeader":"X-Beacon-Retry-After"}; existing137 docs now disagree (check failed as expected).
+No-impact refactor preserved actual rate-limit responses for 0, 1, 59, 60, 123, 3601; CLI remains {"product":"Beacon API","requestsPerMinute":{"trial":173,"team":913},"retryHeader":"X-Beacon-Retry-After"}.

@@ -1,0 +1,5 @@
+
+> beacon-topicary-invitation-fixture@1.0.0 check:corpus
+> node scripts/check-corpus.mjs
+
+Five initial topics match actual source facts; three reuse paragraphs and the deliberate missing reader feature are present as intended.

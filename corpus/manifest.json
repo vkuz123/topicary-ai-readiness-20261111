@@ -1,0 +1,98 @@
+{
+  "schema": 1,
+  "label": "Evaluation fixture, not a production service",
+  "projectName": "Beacon API — invitation rehearsal 2026-11-11",
+  "initialTopicCount": 5,
+  "topicFiles": [
+    "topics/01-api-key-limits.md",
+    "topics/02-create-an-api-key.md",
+    "topics/03-rotate-an-api-key.md",
+    "topics/04-revoke-an-api-key.md",
+    "topics/05-troubleshoot-api-keys.md"
+  ],
+  "map": {
+    "title": "Beacon API guide",
+    "orderedTopicTitles": [
+      "API key limits",
+      "Create an API key",
+      "Rotate an API key",
+      "Revoke an API key",
+      "Troubleshoot API keys"
+    ]
+  },
+  "component": {
+    "title": "Keep a recovery credential",
+    "sourceFile": "components/keep-a-recovery-credential.md",
+    "useInTopic": "Rotate an API key",
+    "replaceSentence": "Keep a recovery credential available before starting."
+  },
+  "configuration": {
+    "requiredTierForWholeExercise": "team",
+    "variable": {
+      "setName": "Fixture terms",
+      "key": "cli_name",
+      "value": "Beacon CLI",
+      "replaceTextInRotate": "Beacon CLI"
+    },
+    "existingCondition": {
+      "dimension": "Platform",
+      "values": [
+        "Linux"
+      ],
+      "wrapTextInRotate": "On Linux, run the command in a terminal from the repository root."
+    },
+    "absentConditionForProposal": "Audience",
+    "styleRules": [
+      "Use imperative sentences.",
+      "Call a user-facing credential an API key; preserve literal code identifiers."
+    ],
+    "glossary": [
+      {
+        "term": "token",
+        "definition": "A user-facing API credential.",
+        "preferredForm": "API key"
+      }
+    ]
+  },
+  "crossReferences": [
+    {
+      "from": "Rotate an API key",
+      "to": "Create an API key"
+    },
+    {
+      "from": "Rotate an API key",
+      "to": "API key limits"
+    }
+  ],
+  "qualityDefects": {
+    "terminology": "Create an active fixture token before rotating it.",
+    "hyperlink": "After baseline publication, add ordinary link to the dedicated target missing page; verify actual404 first."
+  },
+  "initialFacts": {
+    "trialRequestsPerMinute": 137,
+    "teamRequestsPerMinute": 913,
+    "retryHeader": "X-Beacon-Retry-After"
+  },
+  "afterMeaningfulPr": {
+    "trialRequestsPerMinute": 173,
+    "teamRequestsPerMinute": 913,
+    "retryHeader": "X-Beacon-Retry-After"
+  },
+  "knownPrompt": "Read the saved API key limits topic. List the Trial and Team requests per minute and the exact retry header, with saved-source citations. Does this establish a price or SLA?",
+  "unknownAnswerPrompt": "What price and availability SLA does the saved documentation guarantee? State any missing evidence.",
+  "readerGapQuestion": "How do I export forensic bundles?",
+  "readerGapRepeats": 4,
+  "missingFeature": "Implemented in fixture source, absent from all initial Topicary topics. Create its sixth topic only after the real gap appears.",
+  "entityIds": "Fill evidence/manifest.json from real UI receipts. No invented UUIDs are supplied.",
+  "publication": {
+    "targetCount": 1,
+    "format": "web",
+    "access": "public",
+    "conditionProfile": {
+      "Platform": [
+        "Linux"
+      ]
+    },
+    "ids": "Capture actual map/target/generation IDs from ordinary UI receipts."
+  }
+}

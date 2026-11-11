@@ -1,0 +1,51 @@
+{
+  "status": "not executed on Topicary",
+  "deployment": null,
+  "projectId": null,
+  "mapId": null,
+  "targetId": null,
+  "topicIds": {},
+  "generations": [],
+  "gates": {
+    "1": {
+      "status": "unverified",
+      "evidence": []
+    },
+    "2": {
+      "status": "unverified",
+      "evidence": []
+    },
+    "3": {
+      "status": "unverified",
+      "evidence": []
+    },
+    "4": {
+      "status": "unverified",
+      "evidence": []
+    },
+    "5": {
+      "status": "unverified",
+      "evidence": []
+    },
+    "6": {
+      "status": "unverified",
+      "evidence": []
+    },
+    "7": {
+      "status": "unverified",
+      "evidence": []
+    },
+    "8": {
+      "status": "unverified",
+      "evidence": []
+    }
+  },
+  "ci": {
+    "connectionId": null,
+    "runs": []
+  },
+  "codeWatch": {
+    "repo": null,
+    "deliveries": []
+  }
+}

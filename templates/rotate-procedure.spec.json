@@ -1,0 +1,61 @@
+{
+  "specId": "beacon-invitation-procedures",
+  "tests": [
+    {
+      "testId": "beacon-rotate-api-key",
+      "description": "Rotate an API key",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node scripts/reset-fixture.mjs",
+            "stdio": "Reset local Beacon fixture state.",
+            "exitCodes": [
+              0
+            ],
+            "timeout": 5000
+          }
+        },
+        {
+          "runShell": {
+            "command": "node src/beacon.mjs key create --name demo",
+            "stdio": "created API key key-demo (generation 1)",
+            "exitCodes": [
+              0
+            ],
+            "timeout": 5000
+          }
+        },
+        {
+          "runShell": {
+            "command": "node src/beacon.mjs key rotate --id key-demo",
+            "stdio": "rotated API key key-demo (generation 2)",
+            "exitCodes": [
+              0
+            ],
+            "timeout": 5000
+          }
+        },
+        {
+          "goTo": "__TOPICARY_ROTATE_URL__"
+        },
+        {
+          "find": {
+            "selector": "#main-content article .prose[aria-busy=\"false\"]",
+            "timeout": 10000
+          }
+        },
+        {
+          "wait": 500
+        },
+        {
+          "screenshot": {
+            "path": "baselines/rotate-procedure.png",
+            "crop": "#main-content article .prose h2:nth-of-type(2) + p",
+            "maxVariation": 0.01,
+            "overwrite": "aboveVariation"
+          }
+        }
+      ]
+    }
+  ]
+}
