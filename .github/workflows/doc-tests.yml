@@ -1,0 +1,269 @@
+name: Documentation tests
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 6 * * 1' # Mondays, 06:00 UTC
+permissions:
+  contents: read
+jobs:
+  doc-tests:
+    runs-on: ubuntu-latest
+    steps:
+      # Current majors run on the Node 24 action runtime (GitHub removed Node 20, 2026-09-23).
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.22.3' # Doc Detective 5.4.0 needs Node ^24.22.1 or >=26.12.1.
+          package-manager-cache: false # Nothing is installed from the repository; this job holds a secret.
+      - name: Run Doc Detective
+        # Doc Detective 5 exits 1 when a test fails and 2 when nothing was tested.
+        # Topicary records the verdict either way, so later steps must still run.
+        continue-on-error: true
+        env:
+          DOC_DETECTIVE_SKIP_AUTO_UPDATE: '1'
+        run: |
+          # GitHub runs this with bash -e; the exit codes are captured, not fatal.
+          set +e -u -o pipefail
+          # A fresh output directory prevents stale reports/artifacts on reruns.
+          mkdir .topicary-doc-tests
+          echo "TOPICARY_RUN_STARTED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+          # Put the specifications to execute in doc-tests/. Without it nothing can be
+          # tested; the report step still tells Topicary so (nothing tested: no tests).
+          if [ ! -d doc-tests ]; then
+            echo "::error::No doc-tests/ directory. Create doc-tests/ with your Doc Detective specs. Topicary records this run as nothing tested (no tests)."
+            echo "TOPICARY_DOC_DETECTIVE_EXIT=2" >> "$GITHUB_ENV"
+            exit 2
+          fi
+          # Validate first: an invalid spec reaches Topicary as "nothing tested", with its errors.
+          npx --yes doc-detective@5.4.0 validate doc-tests --json > .topicary-doc-tests/validate.json
+          echo "TOPICARY_VALIDATE_EXIT=$?" >> "$GITHUB_ENV"
+          # Automatic capture. Screenshots: a failing step's screenshot is the evidence
+          # Topicary shows beside the failure; --auto-screenshot only states the
+          # default (an explicit true behaves exactly like unset in Doc Detective 5).
+          # Recording is deliberately left at its lenient default (on, no flag): an
+          # explicit --auto-record makes a recording that fails to start FAIL the
+          # context and skip its steps, so a capture glitch would void the run. Unset,
+          # such a recording is just skipped. Recordings stay CI artifacts (the run
+          # folder below), never uploaded to Topicary. --no-auto-record turns them off.
+          npx --yes doc-detective@5.4.0 run --input doc-tests \
+            --output .topicary-doc-tests/report.json --output-dir .topicary-doc-tests \
+            --auto-screenshot --no-auto-update --no-input --log-level info
+          status=$?
+          echo "TOPICARY_DOC_DETECTIVE_EXIT=$status" >> "$GITHUB_ENV"
+          exit $status
+      - name: Summarize Doc Detective run
+        if: always()
+        run: |
+          found=0
+          for summary in .topicary-doc-tests/.doc-detective/runs/*/testResults.md; do
+            [ -f "$summary" ] || continue
+            cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+            found=1
+          done
+          if [ "$found" = 0 ]; then
+            echo "Doc Detective wrote no run summary (exit code: $TOPICARY_DOC_DETECTIVE_EXIT). If a spec is invalid, .topicary-doc-tests/validate.json names it." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload Doc Detective run folder
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: doc-detective-run
+          # The run folder holds the HTML report, screenshots and recordings.
+          path: |
+            .topicary-doc-tests/.doc-detective/runs/
+            .topicary-doc-tests/validate.json
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Report results to Topicary
+        if: always()
+        env:
+          TOPICARY_SECRET: ${{ secrets.TOPICARY_DOCTEST_SECRET }}
+          TOPICARY_WEBHOOK_URL: "https://www.topicary.com/api/v1/webhooks/doctest"
+          TOPICARY_CONNECTION_ID: "6d465079-21e5-4a83-b163-0b5fa1b7ac64"
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const { createHash, createHmac } = require('node:crypto');
+          (async () => {
+            const e = process.env;
+            for (const key of ['TOPICARY_SECRET', 'TOPICARY_WEBHOOK_URL', 'TOPICARY_CONNECTION_ID', 'TOPICARY_RUN_STARTED_AT', 'GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT', 'GITHUB_SHA', 'GITHUB_REF_NAME', 'GITHUB_SERVER_URL', 'GITHUB_REPOSITORY']) {
+              if (!e[key]) throw new Error('Missing CI setting: ' + key);
+            }
+            const output = '.topicary-doc-tests';
+            const workspace = fs.realpathSync(process.cwd());
+            if (!fs.existsSync(output) || fs.lstatSync(output).isSymbolicLink() || !fs.statSync(output).isDirectory()) throw new Error('Report output must remain in its owned directory.');
+            const ownedRoot = fs.realpathSync(output);
+            const inside = (root, candidate) => {
+              const relative = path.relative(root, candidate);
+              return Boolean(relative) && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+            };
+            const reportPath = path.join(output, 'report.json');
+            // Doc Detective 5.x writes no report when it tests nothing because a spec is
+            // invalid or the run aborted. Send an empty report instead of silence.
+            let report;
+            let reportMissing = false;
+            // No doc-tests/ directory: nothing could be tested, which is not a Doc Detective failure.
+            const docTestsMissing = !fs.existsSync('doc-tests');
+            if (fs.existsSync(reportPath)) {
+              if (fs.lstatSync(reportPath).isSymbolicLink()) throw new Error('Report output must remain in its owned directory.');
+              report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+            } else {
+              reportMissing = !docTestsMissing;
+              const zero = { pass: 0, fail: 0, warning: 0, skipped: 0 };
+              report = { summary: { specs: zero, tests: zero, contexts: zero, steps: zero }, specs: [] };
+            }
+            // The validate verdict, bounded: invalid files only, 20 files x 20 errors x 500 chars.
+            let validation;
+            const validatePath = path.join(output, 'validate.json');
+            if (fs.existsSync(validatePath) && !fs.lstatSync(validatePath).isSymbolicLink()) {
+              try {
+                const verdict = JSON.parse(fs.readFileSync(validatePath, 'utf8'));
+                if (verdict && typeof verdict.valid === 'boolean' && Array.isArray(verdict.files)) {
+                  validation = {
+                    valid: verdict.valid,
+                    files: verdict.files.filter(file => file && file.valid === false).slice(0, 20).map(file => ({
+                      path: String(path.isAbsolute(String(file.path)) ? path.relative(workspace, fs.existsSync(String(file.path)) ? fs.realpathSync(String(file.path)) : String(file.path)) : file.path).slice(0, 500),
+                      errors: (Array.isArray(file.errors) ? file.errors : []).slice(0, 20).map(error => String(error).slice(0, 500))
+                    }))
+                  };
+                }
+              } catch { /* No JSON verdict (e.g. no tests found): the exit code still travels. */ }
+            }
+            report.topicaryMetadata = {
+              startedAt: e.TOPICARY_RUN_STARTED_AT,
+              externalRunId: e.GITHUB_RUN_ID + ':' + e.GITHUB_RUN_ATTEMPT,
+              commit: e.GITHUB_SHA, branch: e.GITHUB_REF_NAME,
+              runUrl: e.GITHUB_SERVER_URL + '/' + e.GITHUB_REPOSITORY + '/actions/runs/' + e.GITHUB_RUN_ID
+            };
+            if (/^[0-9]{1,3}$/.test(e.TOPICARY_DOC_DETECTIVE_EXIT || '')) report.topicaryMetadata.docDetectiveExit = e.TOPICARY_DOC_DETECTIVE_EXIT;
+            if (reportMissing) report.topicaryMetadata.reportMissing = 'true';
+            if (validation) report.topicaryMetadata.validation = validation;
+            // Resolve ONLY actual paths named by this report. Never substitute a declared
+            // baseline or scan unrelated repository images.
+            const filesBySource = new Map();
+            let stagedBytes = 0;
+            const sourceClock = Date.parse(e.TOPICARY_RUN_STARTED_AT);
+            if (!Number.isFinite(sourceClock)) throw new Error('Invalid CI run start.');
+            const staging = path.join(output, 'artifacts');
+            fs.mkdirSync(staging, { recursive: true });
+            if (fs.lstatSync(staging).isSymbolicLink()) throw new Error('Artifact staging must remain in its owned directory.');
+            const withinBudget = size => filesBySource.size < 30 && size <= 5 * 1024 * 1024 && stagedBytes + size <= 14 * 1024 * 1024;
+            // Copy one checked file into staging under a collision-proof name.
+            // The canonical (symlink-resolved) file must sit inside the canonical root.
+            function stage(declared, root, raw, required) {
+              const actual = fs.realpathSync(declared);
+              if (!inside(root, actual) || fs.lstatSync(declared).isSymbolicLink()) throw new Error('Screenshot escapes its root: ' + raw);
+              const stat = fs.statSync(actual);
+              if (!stat.isFile() || !/\.(png|jpe?g|webp|gif)$/i.test(actual)) throw new Error('Invalid screenshot file: ' + raw);
+              if (stat.mtimeMs < sourceClock) throw new Error('Screenshot predates this run: ' + raw);
+              if (!filesBySource.has(actual)) {
+                if (!withinBudget(stat.size)) {
+                  if (required) throw new Error('Actual screenshot evidence exceeds the bounded upload budget.');
+                  return null; // Optional failure evidence beyond the budget stays in the CI artifact only.
+                }
+                stagedBytes += stat.size;
+                const prefix = createHash('sha256').update(path.relative(workspace, actual)).digest('hex').slice(0, 16);
+                const staged = path.join(output, 'artifacts', prefix + '_' + path.basename(actual));
+                const content = fs.readFileSync(actual);
+                if (content.length > 5 * 1024 * 1024) throw new Error('Screenshot changed beyond its size bound.');
+                if (fs.existsSync(staged)) {
+                  if (fs.lstatSync(staged).isSymbolicLink() || !fs.statSync(staged).isFile() || !fs.readFileSync(staged).equals(content)) throw new Error('Staged screenshot changed. Preserve the original delivery for review.');
+                } else fs.writeFileSync(staged, content, { flag: 'wx' });
+                filesBySource.set(actual, staged);
+              }
+              return filesBySource.get(actual);
+            }
+            // A visual step's runtime capture lives in the workspace (its baseline path).
+            function stageVisual(raw) {
+              if (typeof raw !== 'string' || !raw.trim() || /^https?:/i.test(raw)) throw new Error('Visual result has no local actual screenshot path.');
+              return stage(path.resolve(workspace, raw), workspace, raw, true);
+            }
+            // An automatic screenshot is relative to report.runDir, inside the owned output.
+            let runRoot = null;
+            function stageEvidence(raw) {
+              if (typeof raw !== 'string' || !raw.trim() || path.isAbsolute(raw)) throw new Error('Automatic screenshot path must be relative to the run folder: ' + raw);
+              if (!runRoot) {
+                if (typeof report.runDir !== 'string' || !fs.existsSync(report.runDir) || fs.lstatSync(report.runDir).isSymbolicLink()) throw new Error('Report names no run folder for its automatic screenshots.');
+                runRoot = fs.realpathSync(report.runDir);
+                if (!inside(ownedRoot, runRoot)) throw new Error('Run folder escapes the owned output directory: ' + report.runDir);
+              }
+              return stage(path.resolve(runRoot, raw), runRoot, raw, false);
+            }
+            const failed = value => ['FAIL', 'FAILED', 'WARNING', 'WARN'].includes(String(value || '').toUpperCase());
+            const failedSteps = [];
+            for (const spec of Array.isArray(report.specs) ? report.specs : []) {
+              for (const test of Array.isArray(spec.tests) ? spec.tests : []) {
+                for (const context of Array.isArray(test.contexts) ? test.contexts : []) {
+                  for (const step of Array.isArray(context.steps) ? context.steps : []) {
+                    if (failed(step.result)) failedSteps.push(step);
+                  }
+                }
+              }
+            }
+            // Visual captures first: they are required and own the budget.
+            for (const step of failedSteps) {
+              if (step.action !== 'screenshot' && step.screenshot === undefined) continue;
+              step.outputs = { ...step.outputs, screenshotPath: stageVisual(step.outputs && step.outputs.screenshotPath) };
+            }
+            // Then what the page showed when a non-visual check failed, as budget allows.
+            for (const step of failedSteps) {
+              if (step.action === 'screenshot' || step.screenshot !== undefined || step.autoScreenshotPath === undefined) continue;
+              const staged = stageEvidence(step.autoScreenshotPath);
+              if (staged) step.autoScreenshotPath = staged;
+            }
+            // The simplified Topicary report shape names actual artifacts directly.
+            for (const test of Array.isArray(report.tests) ? report.tests : []) {
+              if (!failed(test.status)) continue;
+              for (const failure of Array.isArray(test.failures) ? test.failures : []) {
+                if (failure.action !== 'screenshot' && failure.isVisual !== true) continue;
+                const staged = stageVisual(failure.screenshot || failure.artifactPath);
+                failure.artifactPath = staged;
+                if (typeof failure.screenshot === 'string') failure.screenshot = staged;
+              }
+            }
+            const files = [...filesBySource.values()];
+            const body = JSON.stringify(report);
+            if (Buffer.byteLength(body) > 1024 * 1024) throw new Error('Report exceeds Topicary intake limit (1 MB).');
+            fs.writeFileSync(path.join(output, 'topicary-report.json'), body);
+            const signature = 'sha256=' + createHmac('sha256', e.TOPICARY_SECRET).update(body).digest('hex');
+            if (files.length > 30) throw new Error('More than 30 images: narrow the test run before uploading.');
+            const form = new FormData();
+            form.append('report', new Blob([body], { type: 'application/json' }), 'topicary-report.json');
+            const names = new Set();
+            let bytes = Buffer.byteLength(body);
+            for (const file of files) {
+              const name = path.basename(file);
+              if (names.has(name)) throw new Error('Duplicate artifact basename: ' + name);
+              names.add(name);
+              const content = fs.readFileSync(file);
+              if (content.length > 5 * 1024 * 1024) throw new Error('Artifact exceeds Topicary intake limit (5 MB): ' + name);
+              bytes += content.length;
+              const extension = path.extname(name).toLowerCase();
+              const type = extension === '.png' ? 'image/png' : ['.jpg', '.jpeg'].includes(extension) ? 'image/jpeg' : extension === '.gif' ? 'image/gif' : 'image/webp';
+              form.append('file', new Blob([content], { type }), name);
+            }
+            // Leave space for multipart headers within the 16 MB intake limit.
+            if (bytes > 15 * 1024 * 1024) throw new Error('Report and artifacts exceed the upload budget (15 MB).');
+            const response = await fetch(e.TOPICARY_WEBHOOK_URL, {
+              method: 'POST', redirect: 'error', signal: AbortSignal.timeout(60000),
+              headers: { 'x-topicary-connection': e.TOPICARY_CONNECTION_ID, 'x-topicary-signature-256': signature },
+              body: form
+            });
+            if (!response.ok) throw new Error('Topicary intake rejected the report (HTTP ' + response.status + '); this delivery was not stored.');
+            const receipt = await response.json();
+            const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+            if (!receipt || !uuid.test(receipt.ingestionId || '') || !['ready', 'completed'].includes(receipt.state) || !Array.isArray(receipt.artifacts)) {
+              throw new Error('Topicary returned no valid durable ingestion receipt.');
+            }
+            const outcomes = receipt.artifacts;
+            if (outcomes.length !== files.length || new Set(outcomes.map(part => part.name)).size !== names.size || outcomes.some(part => !names.has(part.name) || part.status !== 'stored')) {
+              throw new Error('Topicary did not store every submitted artifact. Inspect the intake receipt before retrying.');
+            }
+            fs.writeFileSync(path.join(output, 'topicary-receipt.json'), JSON.stringify(receipt, null, 2));
+            console.log('Topicary accepted report: ' + receipt.ingestionId + ' (' + receipt.state + ')' + (docTestsMissing ? '. There is no doc-tests/ directory, so Topicary records this run as nothing tested (no tests).' : reportMissing ? '. Doc Detective wrote no report, so Topicary records that nothing was tested.' : ''));
+          })().catch(error => { console.error(error.message); process.exitCode = 1; });
+          NODE
