@@ -1,0 +1,21 @@
+{
+  "specId": "beacon-w10-control",
+  "tests": [
+    {
+      "testId": "beacon-create-api-key-control",
+      "description": "Create an API key",
+      "steps": [
+        {
+          "goTo": "https://p-b0f26d8a638e9c4d50fb44e35d96c18c.topicary.com/create-an-api-key"
+        },
+        {
+          "find": {
+            "selector": "#main-content h1",
+            "elementText": "Create an API key",
+            "timeout": 10000
+          }
+        }
+      ]
+    }
+  ]
+}

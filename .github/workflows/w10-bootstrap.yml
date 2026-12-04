@@ -1,0 +1,42 @@
+# W10 baseline bootstrap (fixture only, never counted, never reports to Topicary).
+# Captures baselines/rotate-procedure.png with the same runner image, Node and Doc Detective pins and flags as the
+# generated Topicary workflow, so the committed baseline matches the counted runs' browser and fonts.
+# Lives only on branch w10-bootstrap; delete the branch after the baseline is committed to main.
+name: W10 baseline bootstrap
+on:
+  push:
+    branches: [w10-bootstrap]
+permissions:
+  contents: read
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - name: Capture baseline (no prior comparison)
+        env:
+          DOC_DETECTIVE_SKIP_AUTO_UPDATE: '1'
+        run: |
+          set +e
+          rm -f baselines/rotate-procedure.png
+          mkdir .topicary-doc-tests
+          npx --yes doc-detective@5.4.0 run --input doc-tests \
+            --output .topicary-doc-tests/report.json --output-dir .topicary-doc-tests \
+            --auto-screenshot --no-auto-update --no-input --log-level info
+          echo "doc-detective exit: $?"
+          ls -la baselines
+          sha256sum baselines/rotate-procedure.png || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: w10-bootstrap
+          path: |
+            baselines/rotate-procedure.png
+            .topicary-doc-tests/
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
