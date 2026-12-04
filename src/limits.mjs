@@ -1,5 +1,5 @@
 /** Fixture domain API. These values are deliberately distinctive and documented. */
-export const PLAN_LIMITS = Object.freeze({ trial: 137, team: 913 });
+export const PLAN_LIMITS = Object.freeze({ trial: 173, team: 913 });
 export const RETRY_HEADER = "X-Beacon-Retry-After";
 
 export function secondsUntilReset(epochSeconds) {
