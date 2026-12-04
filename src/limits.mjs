@@ -15,6 +15,7 @@ export function describeLimits() {
 export function rateLimitResponse(plan, used, epochSeconds) {
   if (!Object.hasOwn(PLAN_LIMITS, plan)) throw Error("Choose trial or team.");
   if (!Number.isSafeInteger(used) || used < 0) throw Error("Use a nonnegative whole request count.");
-  const allowed = used < PLAN_LIMITS[plan];
-  return { status: allowed ? 200 : 429, limit: PLAN_LIMITS[plan], headers: allowed ? {} : { [RETRY_HEADER]: String(secondsUntilReset(epochSeconds)) } };
+  const limit = PLAN_LIMITS[plan];
+  const allowed = used < limit;
+  return { status: allowed ? 200 : 429, limit, headers: allowed ? {} : { [RETRY_HEADER]: String(secondsUntilReset(epochSeconds)) } };
 }
