@@ -1,6 +1,6 @@
 /** Fixture domain API. These values are deliberately distinctive and documented. */
 export const PLAN_LIMITS = Object.freeze({ trial: 173, team: 931 });
-export const RETRY_HEADER = "X-Beacon-Retry-After";
+export const RETRY_HEADER = "Retry-After";
 
 export function secondsUntilReset(epochSeconds) {
   if (!Number.isSafeInteger(epochSeconds) || epochSeconds < 0) throw Error("Use a nonnegative whole epoch second.");
